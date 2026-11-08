@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import bs58 from 'bs58';
+import fs from 'node:fs';
 import { JUPITER_V6_PROGRAM_ID } from './jupiter-v6-decoder.js';
 import Database from 'better-sqlite3';
 import {
@@ -283,6 +284,68 @@ const jupiterStored = db.prepare(`
 assert.equal(jupiterStored.verified_trade, 0);
 assert.equal(jupiterStored.historical_coverage_verified, 0);
 console.log('PASS: Jupiter candidate cannot become verified automatically');
+
+// Real WSOL lifecycle must be persisted as structured run evidence.
+const realWsolFixture = JSON.parse(
+  fs.readFileSync(
+    new URL('../data/jupiter-real-balance-fixture.json', import.meta.url),
+    'utf8'
+  )
+);
+
+const realWsolWallet = '58wfUMTW2kJY6KtZnnjySmyJVVVyguXg51NAsXGxNHCL';
+
+const realWsolResult = analyzeAndStoreTransaction({
+  tx: realWsolFixture,
+  walletAddress: realWsolWallet,
+  database: db
+});
+
+assert.equal(realWsolResult.jupiter.candidate, true);
+assert.equal(realWsolResult.jupiter.verifiedTrade, false);
+assert.ok(realWsolResult.jupiter.wsolLifecycle);
+
+const lifecycleEvidence = db.prepare(`
+  SELECT mint, decimals, amount_raw, direction, account_index,
+         program_id, instruction_index, evidence_json
+  FROM transaction_analysis_run_evidence
+  WHERE analysis_run_id = ?
+    AND evidence_type = 'JUPITER_WSOL_LIFECYCLE'
+`).get(realWsolResult.runId);
+
+assert.ok(lifecycleEvidence);
+assert.equal(lifecycleEvidence.mint, wsol);
+assert.equal(lifecycleEvidence.decimals, 9);
+assert.equal(lifecycleEvidence.amount_raw, '55399083');
+assert.equal(lifecycleEvidence.direction, 'RECEIVED');
+assert.equal(lifecycleEvidence.instruction_index, 3);
+assert.equal(
+  lifecycleEvidence.program_id,
+  'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
+);
+
+const storedLifecycle = JSON.parse(lifecycleEvidence.evidence_json);
+assert.equal(
+  storedLifecycle.account,
+  'Bb2EEQgtkk5D51viSqjsD3e5nhkwVPzfwLnxDPP4sWdx'
+);
+assert.equal(storedLifecycle.inputTransfer.amountRaw, '5000000');
+assert.equal(storedLifecycle.outputTransfer.amountRaw, '55399083');
+assert.equal(storedLifecycle.closeAccount.destination, realWsolWallet);
+
+const lifecycleRun = db.prepare(`
+  SELECT decoder_version, verified_trade
+  FROM transaction_analysis_runs
+  WHERE id = ?
+`).get(realWsolResult.runId);
+
+assert.equal(lifecycleRun.decoder_version, 'jupiter-v6-decoder-v2');
+assert.equal(lifecycleRun.verified_trade, 0);
+
+console.log('PASS: Real WSOL lifecycle evidence persisted in SQLite');
+console.log('PASS: Lifecycle raw amounts and instruction metadata preserved');
+console.log('PASS: Decoder version updated; verification remains closed');
+
 
 assert.equal(
   validateLatestRunPointer(db, jupiterResult.analysisId, jupiterResult.runId),

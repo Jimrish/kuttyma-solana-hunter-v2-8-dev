@@ -4,7 +4,7 @@ import { isValidTransactionSignature } from './signature-validator.js';
 import { validateWalletAddress } from './helius-provider.js';
 
 export const ANALYZER_VERSION = 'transaction-analyzer-raw-v2';
-export const DECODER_VERSION = 'jupiter-v6-decoder-v1';
+export const DECODER_VERSION = 'jupiter-v6-decoder-v2';
 
 export function validateLatestRunPointer(database, analysisId, runId) {
   const row = database.prepare(`
@@ -196,6 +196,22 @@ function buildEvidence(result) {
         }
       });
     }
+  }
+
+  if (result.jupiter.wsolLifecycle) {
+    const lifecycle = result.jupiter.wsolLifecycle;
+
+    evidence.push({
+      evidenceType: 'JUPITER_WSOL_LIFECYCLE',
+      mint: lifecycle.mint,
+      decimals: 9,
+      amountRaw: lifecycle.outputTransfer?.amountRaw ?? null,
+      direction: 'RECEIVED',
+      accountIndex: lifecycle.accountIndex ?? null,
+      programId: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+      instructionIndex: lifecycle.routeInstructionIndex ?? null,
+      details: lifecycle
+    });
   }
 
   return evidence;
