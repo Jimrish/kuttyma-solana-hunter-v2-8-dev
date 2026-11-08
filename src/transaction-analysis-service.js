@@ -212,6 +212,24 @@ function buildEvidence(result) {
       instructionIndex: lifecycle.routeInstructionIndex ?? null,
       details: lifecycle
     });
+
+    if (lifecycle.wsolSettlement) {
+      const settlement = lifecycle.wsolSettlement;
+
+      evidence.push({
+        evidenceType: 'JUPITER_WSOL_SETTLEMENT',
+        mint: lifecycle.mint,
+        decimals: 9,
+        amountRaw: settlement.reconciled
+          ? settlement.netProceedsRaw
+          : null,
+        direction: settlement.reconciled ? 'RECEIVED' : null,
+        accountIndex: lifecycle.accountIndex ?? null,
+        programId: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+        instructionIndex: lifecycle.routeInstructionIndex ?? null,
+        details: settlement
+      });
+    }
   }
 
   return evidence;

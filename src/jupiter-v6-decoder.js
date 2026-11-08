@@ -240,7 +240,8 @@ function reconstructTemporaryWsol({
   walletAddress,
   spent,
   pre,
-  post
+  post,
+  meta
 }) {
   const routes = topRecords.filter(record =>
     record.programId === JUPITER_V6_PROGRAM_ID &&
@@ -319,6 +320,78 @@ function reconstructTemporaryWsol({
       });
 
       if (!closeRecord) continue;
+
+      // Reconstruct outgoing WSOL transfers from the temporary account.
+      const outgoingTransfers = routeInner.filter(record => {
+        const info = parsedInfo(record, TOKEN_PROGRAM_ID, 'transfer');
+
+        return info?.source === account &&
+          info?.authority === walletAddress &&
+          info?.destination &&
+          info.destination !== account &&
+          /^\d+$/.test(info.amount ?? '') &&
+          BigInt(info.amount) > 0n;
+      });
+
+      const grossOutputRaw = BigInt(outputInfo.amount);
+      const outgoingRaw = outgoingTransfers.reduce(
+        (sum, record) => sum + BigInt(record.ix.parsed.info.amount),
+        0n
+      );
+      const netRaw = grossOutputRaw - outgoingRaw;
+
+      const walletIndex = keys.indexOf(walletAddress);
+      const preBalances = meta?.preBalances;
+      const postBalances = meta?.postBalances;
+      const fee = meta?.fee;
+
+      let walletDelta = null;
+      let settlementReason = null;
+      let reconciled = false;
+
+      if (
+        walletIndex < 0 ||
+        !Array.isArray(preBalances) ||
+        !Array.isArray(postBalances) ||
+        preBalances.length !== keys.length ||
+        postBalances.length !== keys.length ||
+        !Number.isSafeInteger(preBalances[walletIndex]) ||
+        !Number.isSafeInteger(postBalances[walletIndex]) ||
+        !Number.isSafeInteger(fee) ||
+        fee < 0
+      ) {
+        settlementReason = 'Wallet lamport balance or fee metadata unavailable';
+      } else if (netRaw <= 0n) {
+        settlementReason = 'Net WSOL proceeds are not positive';
+      } else {
+        walletDelta =
+          BigInt(postBalances[walletIndex]) -
+          BigInt(preBalances[walletIndex]);
+
+        reconciled = walletDelta + BigInt(fee) === netRaw;
+
+        if (!reconciled) {
+          settlementReason = 'Wallet SOL delta does not reconcile with net WSOL and network fee';
+        }
+      }
+
+      const wsolSettlement = {
+        grossOutputRaw: grossOutputRaw.toString(),
+        outgoingTransfersRaw: outgoingRaw.toString(),
+        outgoingTransfers: outgoingTransfers.map(record => ({
+          amountRaw: record.ix.parsed.info.amount,
+          source: record.ix.parsed.info.source,
+          destination: record.ix.parsed.info.destination,
+          authority: record.ix.parsed.info.authority,
+          innerIndex: record.innerIndex
+        })),
+        netProceedsRaw: netRaw > 0n ? netRaw.toString() : null,
+        networkFeeLamports:
+          Number.isSafeInteger(fee) && fee >= 0 ? String(fee) : null,
+        walletLamportDelta: walletDelta?.toString() ?? null,
+        reconciled,
+        reason: settlementReason
+      };
 
       const inputs = routeInner.filter(record => {
         const info = parsedInfo(record, TOKEN_PROGRAM_ID, 'transfer');
@@ -416,6 +489,7 @@ function reconstructTemporaryWsol({
             destination: closeRecord.ix.parsed.info.destination,
             topIndex: closeRecord.topIndex
           },
+          wsolSettlement,
           attribution: 'Route-associated parsed instruction evidence; not independently verified'
         }
       };
@@ -525,7 +599,8 @@ export function inspectJupiterV6Swap(tx, walletAddress) {
     walletAddress,
     spent,
     pre,
-    post
+    post,
+    meta: tx.meta
   });
 
   if (lifecycle) {
