@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kuttyma Solana Hunter V2.8</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg:#090d18;--panel:#111827;--border:#263247;
+  --muted:#94a3b8;--text:#f1f5f9;
+  --green:#22c55e;--red:#ef4444;--blue:#38bdf8;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+font-family:Inter,system-ui,Arial,sans-serif}
+header{padding:22px 5%;border-bottom:1px solid var(--border);
+display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:21px;margin:0}
+.sub{color:var(--muted);font-size:12px;margin-top:5px}
+.status{background:#123522;color:#86efac;padding:7px 12px;
+border-radius:20px;font-size:12px;font-weight:700}
+main{max-width:1250px;margin:auto;padding:24px 5%}
+.section-title{font-size:16px;margin:28px 0 14px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.panel{background:var(--panel);border:1px solid var(--border);
+border-radius:13px;padding:18px;min-width:0}
+.metric-label{font-size:12px;color:var(--muted)}
+.metric{font-size:25px;font-weight:750;margin-top:12px;overflow-wrap:anywhere}
+.note{font-size:11px;color:var(--muted);margin-top:7px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.row{display:flex;justify-content:space-between;gap:12px;
+padding:11px 0;border-bottom:1px solid var(--border);font-size:13px}
+.row:last-child{border:0}
+.value{font-weight:650;text-align:right;overflow-wrap:anywhere}
+.good{color:var(--green)}.bad{color:var(--red)}.blue{color:var(--blue)}
+table{width:100%;border-collapse:collapse;font-size:12px;min-width:550px}
+th,td{text-align:left;padding:12px 9px;border-bottom:1px solid var(--border)}
+th{color:var(--muted);font-weight:600}
+.table-wrap{overflow-x:auto}
+.empty{padding:22px 5px;color:var(--muted);font-size:13px}
+footer{padding:25px 5%;text-align:center;color:var(--muted);font-size:11px}
+button{background:#1e293b;color:var(--text);border:1px solid var(--border);
+padding:9px 13px;border-radius:8px;cursor:pointer}
+@media(max-width:800px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){main{padding:18px 4%}.two{grid-template-columns:1fr}
+.metric{font-size:22px}header{padding:17px 4%}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>⚡ Kuttyma Solana Hunter</h1>
+    <div class="sub">SMART MONEY DISCOVERY · VERSION 2.8.0</div>
+  </div>
+  <div class="status">● PAPER MODE ACTIVE</div>
+</header>
+
+<main>
+  <div class="grid">
+    <div class="panel">
+      <div class="metric-label">Paper Balance</div>
+      <div class="metric" id="balance">$1,000.00</div>
+      <div class="note">USD</div>
+    </div>
+    <div class="panel">
+      <div class="metric-label">Realized P&L</div>
+      <div class="metric" id="pnl">$0.00</div>
+      <div class="note">All completed paper trades</div>
+    </div>
+    <div class="panel">
+      <div class="metric-label">Smart Money Wallets</div>
+      <div class="metric" id="wallets">0</div>
+      <div class="note">Discovered wallets</div>
+    </div>
+    <div class="panel">
+      <div class="metric-label">Open Positions</div>
+      <div class="metric" id="positions">0 / 5</div>
+      <div class="note">Paper positions</div>
+    </div>
+  </div>
+
+  <h2 class="section-title">System overview</h2>
+  <div class="two">
+    <div class="panel">
+      <div class="row"><span>Trading mode</span><span class="value good">PAPER</span></div>
+      <div class="row"><span>Live execution</span><span class="value good">DISABLED</span></div>
+      <div class="row"><span>Transaction signing</span><span class="value good">DISABLED</span></div>
+      <div class="row"><span>Paper engine</span><span class="value" id="engine">STOPPED</span></div>
+      <div class="row"><span>Daily realized P&L</span><span class="value" id="daily">$0.00</span></div>
+    </div>
+    <div class="panel">
+      <div class="row"><span>Helius RPC</span><span class="value" id="helius">Checking...</span></div>
+      <div class="row"><span>Database</span><span class="value good" id="database">CONNECTED</span></div>
+      <div class="row"><span>Wallet qualification</span><span class="value bad">BLOCKED</span></div>
+      <div class="row"><span>Historical audit</span><span class="value bad">PENDING</span></div>
+      <div class="row"><span>Last refresh</span><span class="value" id="refresh">--</span></div>
+    </div>
+  </div>
+
+  <h2 class="section-title">Smart money discovery</h2>
+  <div class="grid">
+    <div class="panel"><div class="metric-label">Wallets evaluated</div><div class="metric" id="evaluated">0</div></div>
+    <div class="panel"><div class="metric-label">Qualified wallets</div><div class="metric" id="qualified">0</div></div>
+    <div class="panel"><div class="metric-label">Token signals</div><div class="metric" id="signals">0</div></div>
+    <div class="panel"><div class="metric-label">Closed paper trades</div><div class="metric" id="trades">0</div></div>
+  </div>
+
+  <h2 class="section-title">Recent wallet evaluations</h2>
+  <div class="panel table-wrap">
+    <table><thead><tr><th>Wallet</th><th>Trades</th><th>Win rate</th><th>Status</th></tr></thead>
+    <tbody id="walletRows"><tr><td colspan="4" class="empty">No wallet evaluations yet.</td></tr></tbody></table>
+  </div>
+
+  <h2 class="section-title">Token signals</h2>
+  <div class="panel table-wrap">
+    <table><thead><tr><th>Token</th><th>Symbol</th><th>Source</th><th>Detected</th><th>Status</th></tr></thead>
+    <tbody id="signalRows"><tr><td colspan="5" class="empty">No token signals yet.</td></tr></tbody></table>
+  </div>
+
+  <h2 class="section-title">Paper positions</h2>
+  <div class="panel table-wrap">
+    <table><thead><tr><th>Token</th><th>Entry</th><th>Quantity</th><th>Cost basis</th><th>Status</th></tr></thead>
+    <tbody id="positionRows"><tr><td colspan="5" class="empty">No open positions.</td></tr></tbody></table>
+  </div>
+
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:22px">
+    <span class="sub">Read-only monitoring dashboard</span>
+    <button onclick="loadDashboard()">↻ Refresh</button>
+  </div>
+</main>
+<footer>Kuttyma Solana Hunter V2.8 · Paper trading only · Live execution disabled</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const money = n => '$' + Number(n || 0).toFixed(2);
+const short = s => s ? String(s).slice(0,5)+'...'+String(s).slice(-5) : '--';
+const safe = s => String(s ?? '').replace(/[&<>"']/g,c=>({
+  '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+}[c]));
+
+async function api(url) {
+  const r = await fetch(url,{cache:'no-store'});
+  if(!r.ok) throw new Error('API '+r.status);
+  return r.json();
+}
+
+async function loadDashboard() {
+  try {
+    const [o,w,s,p,h] = await Promise.all([
+      api('/api/overview'),api('/api/wallets'),api('/api/signals'),
+      api('/api/paper'),api('/api/health')
+    ]);
+
+    $('balance').textContent=money(o.trading.balanceUsd);
+    $('pnl').textContent=money(o.trading.realizedPnlUsd);
+    $('pnl').className='metric '+(o.trading.realizedPnlUsd>=0?'good':'bad');
+    $('wallets').textContent=o.counts.wallets;
+    $('positions').textContent=o.counts.openPositions+' / 5';
+    $('engine').textContent=o.trading.paperRunning?'RUNNING':'STOPPED';
+    $('daily').textContent=money(o.trading.dailyRealizedPnlUsd);
+    $('qualified').textContent=o.counts.qualifiedWallets;
+    $('signals').textContent=o.counts.signals;
+    $('trades').textContent=o.counts.closedPaperTrades;
+    $('helius').textContent=h.helius?.connected?'CONNECTED':'CHECK STATUS';
+    $('helius').className='value '+(h.helius?.connected?'good':'bad');
+    $('database').textContent=h.database;
+    $('evaluated').textContent=w.wallets.length;
+    $('refresh').textContent=new Date().toLocaleTimeString();
+
+    $('walletRows').innerHTML=w.wallets.length?w.wallets.map(x=>`
+      <tr><td>${safe(short(x.address))}</td><td>${safe(x.closed_trades)}</td>
+      <td>${x.win_rate_pct==null?'--':safe(Number(x.win_rate_pct).toFixed(1)+'%')}</td>
+      <td class="${x.verified_history&&x.qualified?'good':'bad'}">${safe(x.status)}</td></tr>`).join(''):
+      '<tr><td colspan="4" class="empty">No wallet evaluations yet.</td></tr>';
+
+    $('signalRows').innerHTML=s.signals.length?s.signals.map(x=>`
+      <tr><td>${safe(short(x.token_address))}</td><td>${safe(x.symbol||'--')}</td>
+      <td>${safe(x.source||'--')}</td><td>${safe(x.detected_at)}</td>
+      <td>${safe(x.validation_status)}</td></tr>`).join(''):
+      '<tr><td colspan="5" class="empty">No token signals yet.</td></tr>';
+
+    $('positionRows').innerHTML=p.positions.length?p.positions.map(x=>`
+      <tr><td>${safe(x.symbol||short(x.token_address))}</td>
+      <td>${safe(x.entry_price)}</td><td>${safe(x.quantity)}</td>
+      <td>${money(x.cost_basis_usd)}</td><td>${safe(x.status)}</td></tr>`).join(''):
+      '<tr><td colspan="5" class="empty">No open positions.</td></tr>';
+
+  } catch(e) {
+    $('refresh').textContent='API unavailable';
+    $('refresh').className='value bad';
+    console.error(e);
+  }
+}
+loadDashboard();
+setInterval(loadDashboard,15000);
+</script>
+</body>
+</html>
