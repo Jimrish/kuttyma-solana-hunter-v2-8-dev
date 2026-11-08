@@ -4,7 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONFIG } from './config.js';
 import { db, getSystemState, getDatabaseSummary } from './db.js';
-import { heliusProviderStatus } from './helius-provider.js';
+import { heliusProviderStatus, validateWalletAddress } from './helius-provider.js';
+import { createWalletAnalysisHandler } from './wallet-analysis-api.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.resolve(__dirname, '../public');
@@ -50,10 +51,19 @@ function overview() {
     }
   };
 }
+const walletAnalysisHandler = createWalletAnalysisHandler({
+  database: db,
+  validateAddress: validateWalletAddress
+});
 
-const server = http.createServer((req, res) => {
+
+const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${CONFIG.app.host}`);
+
+      if (url.pathname === "/api/wallet-analysis") {
+        return await walletAnalysisHandler(req, res);
+      }
 
     if (req.method !== 'GET') {
       return send(res, 405, { error: 'Read-only API. Method not allowed.' });
