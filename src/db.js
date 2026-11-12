@@ -136,6 +136,59 @@ CREATE TABLE IF NOT EXISTS wallet_evaluations (
 );
 `);
 
+
+// Additive pool identity migration. Preserve existing positions.
+{
+  const columns = db.prepare('PRAGMA table_info(paper_positions)').all();
+
+  if (!columns.some(column => column.name === 'pool_address')) {
+    db.exec('ALTER TABLE paper_positions ADD COLUMN pool_address TEXT');
+  }
+
+  const executionTable = db.prepare(`
+    SELECT 1 FROM sqlite_master
+    WHERE type = 'table' AND name = 'paper_signal_executions'
+  `).get();
+
+  if (executionTable) {
+    db.prepare(`
+      UPDATE paper_positions
+      SET pool_address = (
+        SELECT s.pool_address
+        FROM paper_signal_executions e
+        JOIN signals s ON s.id = e.signal_id
+        WHERE e.position_id = paper_positions.id
+      )
+      WHERE pool_address IS NULL
+        AND EXISTS (
+          SELECT 1
+          FROM paper_signal_executions e
+          JOIN signals s ON s.id = e.signal_id
+          WHERE e.position_id = paper_positions.id
+            AND s.pool_address IS NOT NULL
+            AND s.pool_address != ''
+        )
+    `).run();
+  }
+}
+
+// Additive strategy migration. Existing records remain LEGACY.
+for (const table of ['signals', 'paper_positions', 'paper_trades']) {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!columns.some(column => column.name === 'strategy')) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN strategy TEXT NOT NULL DEFAULT 'LEGACY'`);
+  }
+}
+
+db.exec(`
+  CREATE INDEX IF NOT EXISTS idx_signals_strategy_detected
+    ON signals(strategy, detected_at);
+  CREATE INDEX IF NOT EXISTS idx_paper_positions_strategy_status
+    ON paper_positions(strategy, status);
+  CREATE INDEX IF NOT EXISTS idx_paper_trades_strategy_closed
+    ON paper_trades(strategy, closed_at);
+`);
+
 const initialState = {
   tradingMode: 'PAPER',
   liveTradingEnabled: false,

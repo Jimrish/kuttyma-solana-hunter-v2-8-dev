@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node src/server.js",
     "check": "node --check src/server.js",
-    "test": "node --test src/test-*.js src/*-test.js"
+    "test": "node --test src/test-*.js src/*-test.js src/smart-money/tests/*.js"
   },
   "dependencies": {
     "@solana/web3.js": "^1.98.4",

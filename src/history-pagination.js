@@ -1,5 +1,7 @@
-import { getWalletSignatures, validateWalletAddress } from './helius-provider.js';
-import { isValidTransactionSignature } from './signature-validator.js';
+import {
+  getWalletSignatures,
+  validateWalletAddress
+} from './helius-provider.js';
 
 export const HISTORY_LIMITS = Object.freeze({
   pageSize: 100,
@@ -7,13 +9,13 @@ export const HISTORY_LIMITS = Object.freeze({
   maxSignatures: 2000
 });
 
-// Pure pagination engine. fetchPage is injectable for offline testing.
 export async function paginateWalletHistory(
   fetchPage,
   {
     pageSize = 100,
     maxPages = 20,
-    maxSignatures = 2000
+    maxSignatures = 2000,
+    before: startBefore = null
   } = {}
 ) {
   if (typeof fetchPage !== 'function') {
@@ -32,20 +34,26 @@ export async function paginateWalletHistory(
   const seen = new Set();
   const cursors = new Set();
 
-  let before;
+  let before = startBefore;
+  let nextCursor = startBefore;
   let pagesFetched = 0;
   let completePagination = false;
   let terminationReason = 'NOT_STARTED';
   let errorMessage = null;
 
-  while (
-    pagesFetched < maxPages &&
-    signatures.length < maxSignatures
-  ) {
+  while (pagesFetched < maxPages && signatures.length < maxSignatures) {
+    const requestLimit = Math.min(
+      pageSize,
+      maxSignatures - signatures.length
+    );
+
     let page;
 
     try {
-      page = await fetchPage({ limit: pageSize, before });
+      page = await fetchPage({
+        limit: requestLimit,
+        before
+      });
     } catch (error) {
       terminationReason = 'RPC_ERROR';
       errorMessage = String(error?.message || 'Unknown RPC error');
@@ -54,7 +62,7 @@ export async function paginateWalletHistory(
 
     pagesFetched++;
 
-    if (!Array.isArray(page)) {
+    if (!Array.isArray(page) || page.length > requestLimit) {
       terminationReason = 'INVALID_PAGE_RESPONSE';
       break;
     }
@@ -62,11 +70,6 @@ export async function paginateWalletHistory(
     if (page.length === 0) {
       completePagination = true;
       terminationReason = 'END_OF_AVAILABLE_SIGNATURES';
-      break;
-    }
-
-    if (page.length > pageSize) {
-      terminationReason = 'OVERSIZED_PAGE';
       break;
     }
 
@@ -91,26 +94,22 @@ export async function paginateWalletHistory(
 
       seen.add(item.signature);
       signatures.push(item);
-
-      if (signatures.length >= maxSignatures) {
-        break;
-      }
     }
 
     if (duplicateFound) break;
+
+    nextCursor = page[page.length - 1].signature;
 
     if (signatures.length >= maxSignatures) {
       terminationReason = 'SIGNATURE_LIMIT_REACHED';
       break;
     }
 
-    if (page.length < pageSize) {
+    if (page.length < requestLimit) {
       completePagination = true;
       terminationReason = 'END_OF_AVAILABLE_SIGNATURES';
       break;
     }
-
-    const nextCursor = page[page.length - 1].signature;
 
     if (cursors.has(nextCursor) || nextCursor === before) {
       terminationReason = 'REPEATED_CURSOR';
@@ -125,10 +124,6 @@ export async function paginateWalletHistory(
     terminationReason = 'SAFETY_LIMIT_REACHED';
   }
 
-  if (!completePagination && terminationReason === 'NOT_STARTED') {
-    terminationReason = 'INCOMPLETE';
-  }
-
   return {
     signatures,
     signatureCount: signatures.length,
@@ -136,6 +131,7 @@ export async function paginateWalletHistory(
     completePagination,
     terminationReason,
     errorMessage,
+    nextCursor,
     historicalCoverageVerified: false
   };
 }

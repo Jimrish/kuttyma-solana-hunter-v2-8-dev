@@ -118,6 +118,33 @@ padding:9px 13px;border-radius:8px;cursor:pointer}
     <tbody id="signalRows"><tr><td colspan="5" class="empty">No token signals yet.</td></tr></tbody></table>
   </div>
 
+  <h2 class="section-title">DEX Screener live market</h2>
+  <div class="panel">
+    <div class="row">
+      <span>Feed status</span><span class="value" id="dexStatus">Loading...</span>
+    </div>
+    <div class="row">
+      <span>Tokens / pairs</span><span class="value" id="dexCounts">--</span>
+    </div>
+    <div class="row">
+      <span>Last market update</span><span class="value" id="dexUpdated">--</span>
+    </div>
+    <div class="table-wrap">
+      <table style="min-width:1250px">
+        <thead><tr>
+          <th>Token</th><th>DEX / Pair</th><th>Price USD</th>
+          <th>5m</th><th>1h</th><th>6h</th><th>24h</th>
+          <th>Liquidity</th><th>Volume 24h</th><th>Buys / Sells 24h</th>
+          <th>Market cap / FDV</th><th>Pair created</th>
+        </tr></thead>
+        <tbody id="dexRows">
+          <tr><td colspan="12" class="empty">Loading DEX Screener data...</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note">Latest DEX Screener token profiles · Read-only live market data · Refreshes every 45 seconds</div>
+  </div>
+
   <h2 class="section-title">Paper positions</h2>
   <div class="panel table-wrap">
     <table><thead><tr><th>Token</th><th>Entry</th><th>Quantity</th><th>Cost basis</th><th>Status</th></tr></thead>
@@ -143,6 +170,56 @@ async function api(url) {
   const r = await fetch(url,{cache:'no-store'});
   if(!r.ok) throw new Error('API '+r.status);
   return r.json();
+}
+
+
+const compactMoney = n => n == null ? '--' :
+  '$' + Number(n).toLocaleString(undefined,{maximumFractionDigits:2});
+const pct = n => n == null ? '--' :
+  (Number(n)>0?'+':'') + Number(n).toFixed(2) + '%';
+const dexPrice = n => n == null ? '--' : '$' + Number(n).toPrecision(6);
+
+async function loadDexScreener() {
+  try {
+    const d = await api('/api/dexscreener');
+    $('dexStatus').textContent = 'CONNECTED';
+    $('dexStatus').className = 'value good';
+    $('dexCounts').textContent =
+      `${d.pricedTokenCount} tokens / ${d.pairCount} pairs`;
+    $('dexUpdated').textContent = d.fetchedAt
+      ? new Date(d.fetchedAt).toLocaleTimeString() : '--';
+
+    $('dexRows').innerHTML = d.pairs.length ? d.pairs.map(x => {
+      const tx = x.transactions?.h24 || {};
+      const pairLink = typeof x.pairUrl === 'string' &&
+        x.pairUrl.startsWith('https://dexscreener.com/solana/')
+        ? `<a href="${safe(x.pairUrl)}" target="_blank" rel="noopener noreferrer">View pair</a>`
+        : '--';
+      const created = x.pairCreatedAt
+        ? new Date(x.pairCreatedAt).toLocaleString() : '--';
+      return `<tr>
+        <td>${safe(x.name || x.symbol || '--')} (${safe(x.symbol || '--')})
+          <div class="note">${safe(short(x.tokenAddress))}</div></td>
+        <td>${safe(x.dexId || '--')}<div>${pairLink}</div>
+          <div class="note">${safe(short(x.pairAddress))}</div></td>
+        <td>${safe(dexPrice(x.priceUsd))}</td>
+        <td>${safe(pct(x.priceChangePct?.m5))}</td>
+        <td>${safe(pct(x.priceChangePct?.h1))}</td>
+        <td>${safe(pct(x.priceChangePct?.h6))}</td>
+        <td>${safe(pct(x.priceChangePct?.h24))}</td>
+        <td>${safe(compactMoney(x.liquidityUsd))}</td>
+        <td>${safe(compactMoney(x.volumeUsd?.h24))}</td>
+        <td>${safe(tx.buys ?? '--')} / ${safe(tx.sells ?? '--')}</td>
+        <td>${safe(compactMoney(x.marketCapUsd))} / ${safe(compactMoney(x.fdvUsd))}</td>
+        <td>${safe(created)}</td>
+      </tr>`;
+    }).join('') :
+      '<tr><td colspan="12" class="empty">No market pairs returned.</td></tr>';
+  } catch(e) {
+    $('dexStatus').textContent = 'UNAVAILABLE';
+    $('dexStatus').className = 'value bad';
+    console.error('DEX Screener:', e);
+  }
 }
 
 async function loadDashboard() {
@@ -193,6 +270,8 @@ async function loadDashboard() {
   }
 }
 loadDashboard();
+loadDexScreener();
+setInterval(loadDexScreener,45000);
 setInterval(loadDashboard,15000);
 </script>
 </body>

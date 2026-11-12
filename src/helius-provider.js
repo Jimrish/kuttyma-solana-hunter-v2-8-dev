@@ -88,6 +88,23 @@ export async function getWalletSignatures(
   }));
 }
 
+export async function getFinalizedBlock(slot) {
+  if (!Number.isSafeInteger(slot) || slot < 0) {
+    throw new Error('Invalid Solana slot');
+  }
+
+  return rpc('getBlock', [
+    slot,
+    {
+      commitment: 'finalized',
+      encoding: 'json',
+      transactionDetails: 'full',
+      rewards: false,
+      maxSupportedTransactionVersion: 1
+    }
+  ]);
+}
+
 export async function getTransaction(signature) {
   if (!isValidTransactionSignature(signature)) {
     throw new Error('Invalid Solana transaction signature');
